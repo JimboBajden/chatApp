@@ -10,13 +10,6 @@ public class ChatHub(NpgsqlDataSource db) : Hub
 {
     private static readonly ConcurrentDictionary<int, int> OnlineUsers = new();
 
-    public async Task SendMessage(string message)
-    {
-        if (string.IsNullOrWhiteSpace(message)) return;
-        var senderUsername = Context.User!.Identity!.Name!;
-        await Clients.All.SendAsync("ReceiveMessage", senderUsername, message.Trim());
-    }
-
     public async Task SendDirectMessage(int recipientId, string message)
     {
         if (string.IsNullOrWhiteSpace(message)) return;
