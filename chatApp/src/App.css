@@ -1,31 +1,145 @@
 body{
   margin:0;
   padding:0;
+  font-family:system-ui, sans-serif;
 }
 .App{
-  display:flex; 
+  display:flex;
+  height:100vh;
+}
+.Hubs{
+  border-right:1px solid black;
+  width:220px;
+  height:100vh;
+  overflow-y:auto;
+  box-sizing:border-box;
+}
+.sidebar-title{
+  font-weight:bold;
+  padding:10px;
+  border-bottom:1px solid black;
+  background:#f7f7f7;
+}
+.create-room-form{
+  display:flex;
+  gap:4px;
+  padding:8px;
+  border-bottom:1px solid #ddd;
+}
+.create-room-form input{
+  flex:1;
+  min-width:0;
+  padding:4px 6px;
+}
+.create-room-form button{
+  padding:4px 10px;
+  cursor:pointer;
+}
+.sidebar-error{
+  padding:4px 10px;
+  color:crimson;
+  font-size:0.8rem;
+}
+.room-label{
+  flex:1;
+}
+.join-badge{
+  font-size:0.75rem;
+  padding:2px 6px;
+  border:1px solid #888;
+  border-radius:4px;
+}
+.sidebar-empty{
+  padding:10px;
+  color:#666;
+  font-size:0.9rem;
+}
+.group{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  border-bottom:1px solid #ddd;
+  padding:10px;
+  cursor:pointer;
+}
+.group.selected{
+  background:#e8f0fe;
+  font-weight:bold;
+}
+.status-dot{
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:#ccc;
+  display:inline-block;
+}
+.status-dot.online{
+  background:#22c55e;
 }
 .chat-container{
-  border:1px solid black;
-  width:90%;
-  height:99vh;
+  flex:1;
+  height:100vh;
   display:flex;
   flex-direction:column;
 }
-.messages{
-  flex:1;
-  padding:10px;
-  overflow-y:auto;
-  height:94vh;
+.chat-header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:10px 12px;
+  border-bottom:1px solid black;
 }
-.Hubs{
-  border:1px solid black;
-  padding-right:10px;
-  width:10%;
+.Chat{
+  flex:1;
+  overflow-y:auto;
+}
+.messages{
+  padding:12px;
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+}
+.empty-chat{
+  color:#666;
+}
+.input-container{
+  display:flex;
+  gap:8px;
+  padding:10px;
+  border-top:1px solid black;
+}
+.input-container input{
+  flex:1;
+  padding:8px;
+}
+.input-container button{
+  padding:8px 16px;
+}
+.auth-page{
+  display:flex;
+  justify-content:center;
+  align-items:center;
   height:100vh;
 }
-.group{
+.auth-card{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  padding:24px;
   border:1px solid black;
-  padding:10px;
+  width:280px;
+}
+.auth-card input,
+.auth-card button{
+  padding:8px;
+}
+.auth-error{
+  color:crimson;
+  font-size:0.9rem;
+}
+.auth-toggle{
+  background:none;
+  border:none;
+  text-decoration:underline;
   cursor:pointer;
 }
