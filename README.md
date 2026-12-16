@@ -1,0 +1,101 @@
+# ChatApp
+
+Real-time chat app with cookie authentication, persisted direct messages, and chat rooms.
+
+- **Backend (`chatAppApi/`):** ASP.NET Core (.NET 10), SignalR, raw SQL with `Npgsql`, PostgreSQL
+- **Frontend (`chatApp/`):** React + Vite + `@microsoft/signalr`
+
+---
+
+## Prerequisites
+
+- **PostgreSQL** running locally on port `5432`
+- **.NET 10 SDK** (`dotnet --version`)
+- **Node.js & npm** (`node -v`)
+
+---
+
+## Running the App
+
+Make sure PostgreSQL is running (`sudo systemctl start postgresql`), then open **two terminals** in the repo root:
+
+### 1. Start the C# Backend (`http://localhost:5090`)
+```bash
+dotnet run --project chatAppApi/chatAppApi
+```
+*(Use `dotnet watch run --project chatAppApi/chatAppApi` if you want auto-reload while editing C# files.)*
+
+### 2. Start the React Frontend (`http://localhost:5173`)
+```bash
+cd chatApp
+npm install   # first time only
+npm run dev
+```
+
+Open **http://localhost:5173** in your browser, register an account, and log in.
+
+> **Testing with 2 users:** Open the second user in an **Incognito / Private window** (or a different browser). Regular tabs in the same browser share cookies, so logging into a second account in a normal tab overwrites the first tab's session.
+
+---
+
+## Database Setup (Fresh Machine / Reset)
+
+The development connection string is in `chatAppApi/chatAppApi/appsettings.Development.json`:
+```text
+Host=localhost;Database=chatappdb;Username=app;Password=12345
+```
+
+If setting up Postgres from scratch, create the user/database and run the schema below:
+
+```sql
+CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE,
+    password TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+    id SERIAL PRIMARY KEY,
+    sender_id INTEGER NOT NULL REFERENCES users(id),
+    receiver_id INTEGER NOT NULL REFERENCES users(id),
+    message_text TEXT NOT NULL,
+    sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS rooms (
+    id SERIAL PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS room_members (
+    room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (room_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS room_messages (
+    id SERIAL PRIMARY KEY,
+    room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    message_text TEXT NOT NULL,
+    sent_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_room_members_user_id
+    ON room_members (user_id);
+
+CREATE INDEX IF NOT EXISTS idx_room_messages_room_sent_at
+    ON room_messages (room_id, sent_at, id);
+```
+
+---
+
+## Endpoints & Hub Overview
+
+- **Auth:** `POST /register`, `POST /login`, `POST /logout`, `GET /me`
+- **DMs:** `GET /users`, `GET /messages/{otherUserId}`
+- **Rooms:** `GET /rooms`, `POST /rooms`, `GET /rooms/{roomId}/messages`
+- **SignalR Hub (`/chatHub`):** `SendDirectMessage`, `JoinRoom`, `SendRoomMessage`
