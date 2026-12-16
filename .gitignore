@@ -1,0 +1,16 @@
+# Dependencies & frontend builds
+node_modules/
+dist/
+
+# .NET build outputs
+bin/
+obj/
+
+# IDE & OS files
+.idea/
+.vs/
+*.DotSettings.user
+.DS_Store
+
+# Installers / archives
+*.deb
