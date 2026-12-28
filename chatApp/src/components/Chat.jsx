@@ -1,4 +1,10 @@
-export default function Chat({ messages, activeChat }) {
+export default function Chat({
+  messages,
+  activeChat,
+  currentUser,
+  dmPeerStatus,
+  roomReceipts,
+}) {
   if (!activeChat) {
     return (
       <div className="Chat">
@@ -9,17 +15,78 @@ export default function Chat({ messages, activeChat }) {
 
   const label = activeChat.type === 'room' ? `# ${activeChat.room.name}` : activeChat.user.username
 
+  // Find the newest message sent by the logged-in user (for DM status & group Sent/Delivered)
+  let lastMyMessageId = null
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].senderId === currentUser.id) {
+      lastMyMessageId = messages[i].id
+      break
+    }
+  }
+
+  // For rooms: map each other member's read cursor to the newest message they've reached
+  const readersByMessageId = {}
+  if (activeChat.type === 'room') {
+    for (const receipt of roomReceipts) {
+      if (receipt.userId === currentUser.id || receipt.lastReadMessageId <= 0) continue
+      for (let i = messages.length - 1; i >= 0; i--) {
+        if (messages[i].id <= receipt.lastReadMessageId) {
+          const msgId = messages[i].id
+          if (!readersByMessageId[msgId]) readersByMessageId[msgId] = []
+          readersByMessageId[msgId].push(receipt.username)
+          break
+        }
+      }
+    }
+  }
+
+  const getDmStatus = (msgId) => {
+    if (dmPeerStatus.lastReadMessageId >= msgId) return 'Read'
+    if (dmPeerStatus.lastDeliveredMessageId >= msgId) return 'Delivered'
+    return 'Sent'
+  }
+
+  const getRoomDeliveryStatus = (msgId) => {
+    const others = roomReceipts.filter((r) => r.userId !== currentUser.id)
+    if (others.some((r) => r.lastReadMessageId >= msgId)) return null // covered by "Read by ..."
+    if (others.some((r) => r.lastDeliveredMessageId >= msgId)) return 'Delivered'
+    return 'Sent'
+  }
+
   return (
     <div className="Chat">
       <div id="messages" className="messages">
         {messages.length === 0 && (
           <div className="empty-chat">No messages in {label} yet.</div>
         )}
-        {messages.map((message) => (
-          <div key={message.id} className="message-row">
-            <strong>{message.senderUsername}:</strong> {message.text}
-          </div>
-        ))}
+        {messages.map((message) => {
+          const isMyLatest = message.id === lastMyMessageId
+          const dmStatus = activeChat.type === 'dm' && isMyLatest ? getDmStatus(message.id) : null
+          const roomDelivery =
+            activeChat.type === 'room' && isMyLatest ? getRoomDeliveryStatus(message.id) : null
+          const readers = activeChat.type === 'room' ? readersByMessageId[message.id] : null
+
+          return (
+            <div key={message.id} className="message-row">
+              <div>
+                <strong>{message.senderUsername}:</strong> {message.text}
+              </div>
+              {dmStatus && (
+                <div className={`receipt-status ${dmStatus === 'Read' ? 'is-read' : ''}`}>
+                  {dmStatus}
+                </div>
+              )}
+              {roomDelivery && (
+                <div className="receipt-status">{roomDelivery}</div>
+              )}
+              {readers && readers.length > 0 && (
+                <div className="receipt-status is-read">
+                  Read by {readers.join(', ')}
+                </div>
+              )}
+            </div>
+          )
+        })}
       </div>
     </div>
   )

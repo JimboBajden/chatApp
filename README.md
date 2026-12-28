@@ -84,11 +84,23 @@ CREATE TABLE IF NOT EXISTS room_messages (
     sent_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS chat_reads (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    chat_type TEXT NOT NULL CHECK (chat_type IN ('dm', 'room')),
+    target_id INTEGER NOT NULL,
+    last_delivered_message_id INTEGER NOT NULL DEFAULT 0,
+    last_read_message_id INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, chat_type, target_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_room_members_user_id
     ON room_members (user_id);
 
 CREATE INDEX IF NOT EXISTS idx_room_messages_room_sent_at
     ON room_messages (room_id, sent_at, id);
+
+CREATE INDEX IF NOT EXISTS idx_chat_reads_target
+    ON chat_reads (chat_type, target_id);
 ```
 
 ---
@@ -98,4 +110,4 @@ CREATE INDEX IF NOT EXISTS idx_room_messages_room_sent_at
 - **Auth:** `POST /register`, `POST /login`, `POST /logout`, `GET /me`
 - **DMs:** `GET /users`, `GET /messages/{otherUserId}`
 - **Rooms:** `GET /rooms`, `POST /rooms`, `GET /rooms/{roomId}/messages`
-- **SignalR Hub (`/chatHub`):** `SendDirectMessage`, `JoinRoom`, `SendRoomMessage`
+- **SignalR Hub (`/chatHub`):** `SendDirectMessage`, `JoinRoom`, `SendRoomMessage`, `MarkDelivered`, `MarkRead`

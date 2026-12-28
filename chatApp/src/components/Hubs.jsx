@@ -41,14 +41,16 @@ export default function Hubs({
       {rooms.length === 0 && <div className="sidebar-empty">No rooms yet</div>}
       {rooms.map((room) => {
         const isSelected = activeChat?.type === 'room' && activeChat.room.id === room.id
+        const unread = room.unreadCount || 0
         return (
           <div
             key={room.id}
             onClick={() => onSelectRoom(room)}
-            className={`group ${isSelected ? 'selected' : ''}`}
+            className={`group ${isSelected ? 'selected' : ''} ${unread > 0 ? 'has-unread' : ''}`}
           >
-            <span className="room-label"># {room.name}</span>
+            <span className="item-label"># {room.name}</span>
             {!room.isMember && <span className="join-badge">Join</span>}
+            {unread > 0 && <span className="unread-badge">{unread}</span>}
           </div>
         )
       })}
@@ -58,14 +60,16 @@ export default function Hubs({
       {users.map((user) => {
         const isOnline = onlineUserIds.includes(user.id)
         const isSelected = activeChat?.type === 'dm' && activeChat.user.id === user.id
+        const unread = user.unreadCount || 0
         return (
           <div
             key={user.id}
             onClick={() => onSelectUser(user)}
-            className={`group ${isSelected ? 'selected' : ''}`}
+            className={`group ${isSelected ? 'selected' : ''} ${unread > 0 ? 'has-unread' : ''}`}
           >
             <span className={`status-dot ${isOnline ? 'online' : ''}`} />
-            {user.username}
+            <span className="item-label">{user.username}</span>
+            {unread > 0 && <span className="unread-badge">{unread}</span>}
           </div>
         )
       })}

@@ -129,7 +129,21 @@ app.MapGet("/users", async (ClaimsPrincipal user, NpgsqlDataSource db) =>
     {
         var myId = int.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
         await using var cmd = db.CreateCommand(
-            "SELECT id, username FROM users WHERE id <> @me ORDER BY username");
+            """
+            SELECT u.id, u.username,
+                   (
+                       SELECT COUNT(*)::int
+                       FROM messages m
+                       WHERE m.sender_id = u.id
+                         AND m.receiver_id = @me
+                         AND m.id > COALESCE(cr.last_read_message_id, 0)
+                   ) AS unread_count
+            FROM users u
+            LEFT JOIN chat_reads cr
+              ON cr.user_id = @me AND cr.chat_type = 'dm' AND cr.target_id = u.id
+            WHERE u.id <> @me
+            ORDER BY u.username
+            """);
         cmd.Parameters.AddWithValue("me", myId);
 
         var users = new List<object>();
@@ -139,7 +153,8 @@ app.MapGet("/users", async (ClaimsPrincipal user, NpgsqlDataSource db) =>
             users.Add(new
             {
                 id = reader.GetInt32(0),
-                username = reader.GetString(1)
+                username = reader.GetString(1),
+                unreadCount = reader.GetInt32(2)
             });
         }
 
@@ -162,21 +177,50 @@ app.MapGet("/messages/{otherUserId:int}", async (int otherUserId, ClaimsPrincipa
         cmd.Parameters.AddWithValue("other", otherUserId);
 
         var messages = new List<object>();
-        await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
+        await using (var reader = await cmd.ExecuteReaderAsync())
         {
-            messages.Add(new
+            while (await reader.ReadAsync())
             {
-                id = reader.GetInt32(0),
-                senderId = reader.GetInt32(1),
-                senderUsername = reader.GetString(2),
-                receiverId = reader.GetInt32(3),
-                text = reader.GetString(4),
-                sentAt = reader.GetDateTime(5)
-            });
+                messages.Add(new
+                {
+                    id = reader.GetInt32(0),
+                    senderId = reader.GetInt32(1),
+                    senderUsername = reader.GetString(2),
+                    receiverId = reader.GetInt32(3),
+                    text = reader.GetString(4),
+                    sentAt = reader.GetDateTime(5)
+                });
+            }
         }
 
-        return Results.Ok(messages);
+        int peerDeliveredId = 0;
+        int peerReadId = 0;
+        await using (var statusCmd = db.CreateCommand(
+            """
+            SELECT last_delivered_message_id, last_read_message_id
+            FROM chat_reads
+            WHERE user_id = @other AND chat_type = 'dm' AND target_id = @me
+            """))
+        {
+            statusCmd.Parameters.AddWithValue("other", otherUserId);
+            statusCmd.Parameters.AddWithValue("me", myId);
+            await using var statusReader = await statusCmd.ExecuteReaderAsync();
+            if (await statusReader.ReadAsync())
+            {
+                peerDeliveredId = statusReader.GetInt32(0);
+                peerReadId = statusReader.GetInt32(1);
+            }
+        }
+
+        return Results.Ok(new
+        {
+            messages,
+            peerStatus = new
+            {
+                lastDeliveredMessageId = peerDeliveredId,
+                lastReadMessageId = peerReadId
+            }
+        });
     }).RequireAuthorization();
 
 app.MapGet("/rooms", async (ClaimsPrincipal user, NpgsqlDataSource db) =>
@@ -185,8 +229,21 @@ app.MapGet("/rooms", async (ClaimsPrincipal user, NpgsqlDataSource db) =>
         await using var cmd = db.CreateCommand(
             """
             SELECT r.id, r.name,
-                   EXISTS (SELECT 1 FROM room_members rm WHERE rm.room_id = r.id AND rm.user_id = @me) AS is_member
+                   EXISTS (SELECT 1 FROM room_members rm WHERE rm.room_id = r.id AND rm.user_id = @me) AS is_member,
+                   CASE
+                       WHEN EXISTS (SELECT 1 FROM room_members rm WHERE rm.room_id = r.id AND rm.user_id = @me) THEN
+                           (
+                               SELECT COUNT(*)::int
+                               FROM room_messages msg
+                               WHERE msg.room_id = r.id
+                                 AND msg.sender_id <> @me
+                                 AND msg.id > COALESCE(cr.last_read_message_id, 0)
+                           )
+                       ELSE 0
+                   END AS unread_count
             FROM rooms r
+            LEFT JOIN chat_reads cr
+              ON cr.user_id = @me AND cr.chat_type = 'room' AND cr.target_id = r.id
             ORDER BY r.name ASC
             """);
         cmd.Parameters.AddWithValue("me", myId);
@@ -199,7 +256,8 @@ app.MapGet("/rooms", async (ClaimsPrincipal user, NpgsqlDataSource db) =>
             {
                 id = reader.GetInt32(0),
                 name = reader.GetString(1),
-                isMember = reader.GetBoolean(2)
+                isMember = reader.GetBoolean(2),
+                unreadCount = reader.GetInt32(3)
             });
         }
 
@@ -238,7 +296,7 @@ app.MapPost("/rooms", async (CreateRoomRequest request, ClaimsPrincipal user, Np
 
         await hubContext.Clients.All.SendAsync("RoomsChanged");
 
-        return Results.Ok(new { id = roomId, name, isMember = true });
+        return Results.Ok(new { id = roomId, name, isMember = true, unreadCount = 0 });
     }).RequireAuthorization();
 
 app.MapGet("/rooms/{roomId:int}/messages", async (int roomId, ClaimsPrincipal user, NpgsqlDataSource db) =>
@@ -265,21 +323,47 @@ app.MapGet("/rooms/{roomId:int}/messages", async (int roomId, ClaimsPrincipal us
         cmd.Parameters.AddWithValue("roomId", roomId);
 
         var messages = new List<object>();
-        await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
+        await using (var reader = await cmd.ExecuteReaderAsync())
         {
-            messages.Add(new
+            while (await reader.ReadAsync())
             {
-                id = reader.GetInt32(0),
-                roomId = reader.GetInt32(1),
-                senderId = reader.GetInt32(2),
-                senderUsername = reader.GetString(3),
-                text = reader.GetString(4),
-                sentAt = reader.GetDateTime(5)
-            });
+                messages.Add(new
+                {
+                    id = reader.GetInt32(0),
+                    roomId = reader.GetInt32(1),
+                    senderId = reader.GetInt32(2),
+                    senderUsername = reader.GetString(3),
+                    text = reader.GetString(4),
+                    sentAt = reader.GetDateTime(5)
+                });
+            }
         }
 
-        return Results.Ok(messages);
+        var readReceipts = new List<object>();
+        await using (var receiptCmd = db.CreateCommand(
+            """
+            SELECT cr.user_id, u.username, cr.last_delivered_message_id, cr.last_read_message_id
+            FROM chat_reads cr
+            JOIN users u ON u.id = cr.user_id
+            WHERE cr.chat_type = 'room' AND cr.target_id = @roomId
+            ORDER BY u.username
+            """))
+        {
+            receiptCmd.Parameters.AddWithValue("roomId", roomId);
+            await using var receiptReader = await receiptCmd.ExecuteReaderAsync();
+            while (await receiptReader.ReadAsync())
+            {
+                readReceipts.Add(new
+                {
+                    userId = receiptReader.GetInt32(0),
+                    username = receiptReader.GetString(1),
+                    lastDeliveredMessageId = receiptReader.GetInt32(2),
+                    lastReadMessageId = receiptReader.GetInt32(3)
+                });
+            }
+        }
+
+        return Results.Ok(new { messages, readReceipts });
     }).RequireAuthorization();
 
 app.Run();

@@ -40,8 +40,33 @@ body{
   color:crimson;
   font-size:0.8rem;
 }
-.room-label{
+.room-label,
+.item-label{
   flex:1;
+}
+.group.has-unread{
+  font-weight:bold;
+}
+.unread-badge{
+  background:#ef4444;
+  color:white;
+  font-size:0.75rem;
+  font-weight:bold;
+  min-width:18px;
+  height:18px;
+  padding:0 6px;
+  border-radius:999px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+}
+.receipt-status{
+  font-size:0.75rem;
+  color:#666;
+  margin-top:2px;
+}
+.receipt-status.is-read{
+  color:#2563eb;
 }
 .join-badge{
   font-size:0.75rem;
