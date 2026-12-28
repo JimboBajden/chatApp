@@ -122,7 +122,31 @@ body{
   padding:12px;
   display:flex;
   flex-direction:column;
-  gap:6px;
+  gap:8px;
+}
+.message-row{
+  display:flex;
+  flex-direction:column;
+  max-width:70%;
+}
+.message-row.mine{
+  align-self:flex-start;
+  align-items:flex-start;
+}
+.message-row.theirs{
+  align-self:flex-end;
+  align-items:flex-end;
+}
+.message-bubble{
+  padding:8px 12px;
+  border-radius:10px;
+  word-break:break-word;
+}
+.message-row.mine .message-bubble{
+  background:#dbeafe;
+}
+.message-row.theirs .message-bubble{
+  background:#f1f5f9;
 }
 .empty-chat{
   color:#666;

@@ -60,6 +60,7 @@ export default function Chat({
           <div className="empty-chat">No messages in {label} yet.</div>
         )}
         {messages.map((message) => {
+          const isMine = message.senderId === currentUser.id
           const isMyLatest = message.id === lastMyMessageId
           const dmStatus = activeChat.type === 'dm' && isMyLatest ? getDmStatus(message.id) : null
           const roomDelivery =
@@ -67,8 +68,8 @@ export default function Chat({
           const readers = activeChat.type === 'room' ? readersByMessageId[message.id] : null
 
           return (
-            <div key={message.id} className="message-row">
-              <div>
+            <div key={message.id} className={`message-row ${isMine ? 'mine' : 'theirs'}`}>
+              <div className="message-bubble">
                 <strong>{message.senderUsername}:</strong> {message.text}
               </div>
               {dmStatus && (
