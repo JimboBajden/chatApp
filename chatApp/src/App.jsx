@@ -6,7 +6,7 @@ import Hubs from './components/Hubs'
 
 import * as signalR from '@microsoft/signalr'
 
-const API_URL = 'http://localhost:5090'
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5090'
 const EMPTY_DM_STATUS = { lastDeliveredMessageId: 0, lastReadMessageId: 0 }
 
 function App() {

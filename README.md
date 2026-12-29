@@ -38,11 +38,20 @@ Open **http://localhost:5173** in your browser, register an account, and log in.
 
 ---
 
-## Database Setup (Fresh Machine / Reset)
+## Database & Config Setup (Fresh Machine / Reset)
 
-The development connection string is in `chatAppApi/chatAppApi/appsettings.Development.json`:
-```text
-Host=localhost;Database=chatappdb;Username=app;Password=12345
+Store the Postgres connection string outside Git using `dotnet user-secrets` (local dev) or the `ConnectionStrings__ChatAppPostgres` environment variable (production):
+
+```bash
+dotnet user-secrets set "ConnectionStrings:ChatAppPostgres" \
+  "Host=localhost;Database=chatappdb;Username=app;Password=YOUR_PASSWORD" \
+  --project chatAppApi/chatAppApi
+```
+
+For the React frontend, copy the example env file (gitignored):
+
+```bash
+cp chatApp/.env.example chatApp/.env
 ```
 
 If setting up Postgres from scratch, create the user/database and run the schema below:

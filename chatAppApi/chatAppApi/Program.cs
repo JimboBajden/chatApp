@@ -11,8 +11,10 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSignalR();
 
-builder.Services.AddSingleton(_ =>
-    NpgsqlDataSource.Create(builder.Configuration.GetConnectionString("ChatAppPostgres")!));
+var connectionString = builder.Configuration.GetConnectionString("ChatAppPostgres")
+    ?? throw new InvalidOperationException("Missing ConnectionStrings:ChatAppPostgres. Set it via dotnet user-secrets or environment variables.");
+
+builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -30,12 +32,14 @@ builder.Services.AddAuthorization();
 
 
 
+var allowedOrigin = builder.Configuration["Cors:AllowedOrigin"] ?? "http://localhost:5173";
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("CorsPolicy", policy =>
     {
         policy
-            .WithOrigins("http://localhost:5173")
+            .WithOrigins(allowedOrigin)
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials();

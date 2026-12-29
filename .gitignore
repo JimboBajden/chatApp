@@ -12,5 +12,10 @@ obj/
 *.DotSettings.user
 .DS_Store
 
+# Environment & secret files
+.env
+.env.local
+!.env.example
+
 # Installers / archives
 *.deb
