@@ -1,6 +1,5 @@
 import { useState } from 'react'
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5090'
+import { login, register } from '../api'
 
 export default function Auth({ onAuthSuccess }) {
   const [mode, setMode] = useState('login')
@@ -16,33 +15,19 @@ export default function Auth({ onAuthSuccess }) {
 
     try {
       if (mode === 'register') {
-        const regRes = await fetch(`${API_URL}/register`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ username, password }),
-        })
-
-        if (!regRes.ok) {
-          const msg = await regRes.text()
-          setError(msg || 'Registration failed.')
+        const regError = await register(username, password)
+        if (regError) {
+          setError(regError)
           return
         }
       }
 
-      const loginRes = await fetch(`${API_URL}/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ username, password }),
-      })
-
-      if (!loginRes.ok) {
+      const user = await login(username, password)
+      if (!user) {
         setError('Invalid username or password.')
         return
       }
 
-      const user = await loginRes.json()
       onAuthSuccess(user)
     } catch {
       setError('Could not reach the server. Is chatAppApi running?')

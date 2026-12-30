@@ -3,10 +3,9 @@ import './App.css'
 import Auth from './components/Auth'
 import Chat from './components/Chat'
 import Hubs from './components/Hubs'
+import { createRoom, getChatHistory, getMe, getRooms, getUsers, logout } from './api'
+import { useChatConnection } from './hooks/useChatConnection'
 
-import * as signalR from '@microsoft/signalr'
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5090'
 const EMPTY_DM_STATUS = { lastDeliveredMessageId: 0, lastReadMessageId: 0 }
 
 function App() {
@@ -21,25 +20,11 @@ function App() {
   const [dmPeerStatus, setDmPeerStatus] = useState(EMPTY_DM_STATUS)
   const [roomReceipts, setRoomReceipts] = useState([])
   const [newMessage, setNewMessage] = useState('')
-  const [connection, setConnection] = useState(null)
 
-  const activeChatRef = useRef(activeChat)
-  activeChatRef.current = activeChat
   const lastMarkedReadRef = useRef({})
 
-  const loadUsers = () => {
-    fetch(`${API_URL}/users`, { credentials: 'include' })
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data) => setUsers(data))
-      .catch(() => {})
-  }
-
-  const loadRooms = () => {
-    fetch(`${API_URL}/rooms`, { credentials: 'include' })
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data) => setRooms(data))
-      .catch(() => {})
-  }
+  const loadUsers = () => getUsers().then(setUsers).catch(() => {})
+  const loadRooms = () => getRooms().then(setRooms).catch(() => {})
 
   const clearUnread = (chatType, targetId) => {
     if (chatType === 'dm') {
@@ -49,27 +34,125 @@ function App() {
     }
   }
 
+  const connection = useChatConnection(currentUser, {
+    onDirectMessage: (msg, conn) => {
+      const isFromOther = msg.senderId !== currentUser.id
+      const isActiveDm =
+        activeChat?.type === 'dm' &&
+        ((msg.senderId === activeChat.user.id && msg.receiverId === currentUser.id) ||
+          (msg.senderId === currentUser.id && msg.receiverId === activeChat.user.id))
+
+      if (isFromOther) {
+        conn.invoke('MarkDelivered', 'dm', msg.senderId, msg.id).catch(() => {})
+      }
+
+      if (isActiveDm) {
+        setMessages((prev) => [...prev, msg])
+        if (isFromOther) {
+          conn.invoke('MarkRead', 'dm', msg.senderId, msg.id).catch(() => {})
+          clearUnread('dm', msg.senderId)
+        }
+      } else if (isFromOther) {
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.id === msg.senderId ? { ...u, unreadCount: (u.unreadCount || 0) + 1 } : u
+          )
+        )
+      }
+    },
+
+    onRoomMessage: (msg, conn) => {
+      const isFromOther = msg.senderId !== currentUser.id
+      const isActiveRoom = activeChat?.type === 'room' && msg.roomId === activeChat.room.id
+
+      if (isFromOther) {
+        conn.invoke('MarkDelivered', 'room', msg.roomId, msg.id).catch(() => {})
+      }
+
+      if (isActiveRoom) {
+        setMessages((prev) => [...prev, msg])
+        if (isFromOther) {
+          conn.invoke('MarkRead', 'room', msg.roomId, msg.id).catch(() => {})
+          clearUnread('room', msg.roomId)
+        }
+      } else if (isFromOther) {
+        setRooms((prev) =>
+          prev.map((r) =>
+            r.id === msg.roomId ? { ...r, unreadCount: (r.unreadCount || 0) + 1 } : r
+          )
+        )
+      }
+    },
+
+    onStatusUpdated: (status) => {
+      if (status.userId === currentUser.id) {
+        clearUnread(status.chatType, status.targetId)
+      }
+
+      if (status.chatType === 'dm') {
+        if (status.userId !== currentUser.id && activeChat?.type === 'dm' && status.userId === activeChat.user.id) {
+          setDmPeerStatus((prev) => ({
+            lastDeliveredMessageId: Math.max(prev.lastDeliveredMessageId, status.lastDeliveredMessageId),
+            lastReadMessageId: Math.max(prev.lastReadMessageId, status.lastReadMessageId),
+          }))
+        }
+        return
+      }
+
+      if (activeChat?.type === 'room' && status.targetId === activeChat.room.id) {
+        setRoomReceipts((prev) => {
+          const exists = prev.some((r) => r.userId === status.userId)
+          if (!exists) {
+            return [
+              ...prev,
+              {
+                userId: status.userId,
+                username: status.username,
+                lastDeliveredMessageId: status.lastDeliveredMessageId,
+                lastReadMessageId: status.lastReadMessageId,
+              },
+            ]
+          }
+          return prev.map((r) =>
+            r.userId === status.userId
+              ? {
+                  ...r,
+                  lastDeliveredMessageId: Math.max(r.lastDeliveredMessageId, status.lastDeliveredMessageId),
+                  lastReadMessageId: Math.max(r.lastReadMessageId, status.lastReadMessageId),
+                }
+              : r
+          )
+        })
+      }
+    },
+
+    onOnlineUsersChanged: (ids) => {
+      setOnlineUserIds(ids)
+      loadUsers()
+    },
+
+    onRoomsChanged: loadRooms,
+  })
+
   // Update browser tab title with total unread count
   useEffect(() => {
-    const dmUnread = users.reduce((sum, u) => sum + (u.unreadCount || 0), 0)
-    const roomUnread = rooms.reduce((sum, r) => sum + (r.unreadCount || 0), 0)
-    const total = dmUnread + roomUnread
+    const total =
+      users.reduce((sum, u) => sum + (u.unreadCount || 0), 0) +
+      rooms.reduce((sum, r) => sum + (r.unreadCount || 0), 0)
     document.title = total > 0 ? `(${total}) chatapp` : 'chatapp'
   }, [users, rooms])
 
   // Check if the browser already has a valid auth cookie on page load
   useEffect(() => {
-    fetch(`${API_URL}/me`, { credentials: 'include' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((user) => setCurrentUser(user))
+    getMe()
+      .then(setCurrentUser)
       .catch(() => setCurrentUser(null))
       .finally(() => setCheckingAuth(false))
   }, [])
 
-  // Load rooms + users and connect to SignalR once logged in
+  // Load sidebar lists on login, reset state on logout
   useEffect(() => {
     if (!currentUser) {
-      setConnection(null)
       setRooms([])
       setUsers([])
       setOnlineUserIds([])
@@ -81,132 +164,11 @@ function App() {
       lastMarkedReadRef.current = {}
       return
     }
-
     loadUsers()
     loadRooms()
-
-    const newConnection = new signalR.HubConnectionBuilder()
-      .withUrl(`${API_URL}/chatHub`, { withCredentials: true })
-      .withAutomaticReconnect()
-      .build()
-
-    newConnection.on('ReceiveDirectMessage', (msg) => {
-      const active = activeChatRef.current
-      const isFromOther = msg.senderId !== currentUser.id
-      const isActiveDm =
-        active?.type === 'dm' &&
-        ((msg.senderId === active.user.id && msg.receiverId === currentUser.id) ||
-          (msg.senderId === currentUser.id && msg.receiverId === active.user.id))
-
-      if (isFromOther) {
-        newConnection.invoke('MarkDelivered', 'dm', msg.senderId, msg.id).catch(() => {})
-      }
-
-      if (isActiveDm) {
-        setMessages((prev) => [...prev, msg])
-        if (isFromOther) {
-          newConnection.invoke('MarkRead', 'dm', msg.senderId, msg.id).catch(() => {})
-          clearUnread('dm', msg.senderId)
-        }
-      } else if (isFromOther) {
-        setUsers((prev) =>
-          prev.map((u) =>
-            u.id === msg.senderId ? { ...u, unreadCount: (u.unreadCount || 0) + 1 } : u
-          )
-        )
-      }
-    })
-
-    newConnection.on('ReceiveRoomMessage', (msg) => {
-      const active = activeChatRef.current
-      const isFromOther = msg.senderId !== currentUser.id
-      const isActiveRoom = active?.type === 'room' && msg.roomId === active.room.id
-
-      if (isFromOther) {
-        newConnection.invoke('MarkDelivered', 'room', msg.roomId, msg.id).catch(() => {})
-      }
-
-      if (isActiveRoom) {
-        setMessages((prev) => [...prev, msg])
-        if (isFromOther) {
-          newConnection.invoke('MarkRead', 'room', msg.roomId, msg.id).catch(() => {})
-          clearUnread('room', msg.roomId)
-        }
-      } else if (isFromOther) {
-        setRooms((prev) =>
-          prev.map((r) =>
-            r.id === msg.roomId ? { ...r, unreadCount: (r.unreadCount || 0) + 1 } : r
-          )
-        )
-      }
-    })
-
-    newConnection.on('ChatStatusUpdated', (status) => {
-      const active = activeChatRef.current
-
-      if (status.chatType === 'dm') {
-        if (status.userId === currentUser.id) {
-          clearUnread('dm', status.targetId)
-        } else if (active?.type === 'dm' && status.userId === active.user.id) {
-          setDmPeerStatus((prev) => ({
-            lastDeliveredMessageId: Math.max(prev.lastDeliveredMessageId, status.lastDeliveredMessageId),
-            lastReadMessageId: Math.max(prev.lastReadMessageId, status.lastReadMessageId),
-          }))
-        }
-      } else if (status.chatType === 'room') {
-        if (status.userId === currentUser.id) {
-          clearUnread('room', status.targetId)
-        }
-        if (active?.type === 'room' && status.targetId === active.room.id) {
-          setRoomReceipts((prev) => {
-            const exists = prev.some((r) => r.userId === status.userId)
-            if (!exists) {
-              return [
-                ...prev,
-                {
-                  userId: status.userId,
-                  username: status.username,
-                  lastDeliveredMessageId: status.lastDeliveredMessageId,
-                  lastReadMessageId: status.lastReadMessageId,
-                },
-              ]
-            }
-            return prev.map((r) =>
-              r.userId === status.userId
-                ? {
-                    ...r,
-                    lastDeliveredMessageId: Math.max(r.lastDeliveredMessageId, status.lastDeliveredMessageId),
-                    lastReadMessageId: Math.max(r.lastReadMessageId, status.lastReadMessageId),
-                  }
-                : r
-            )
-          })
-        }
-      }
-    })
-
-    newConnection.on('OnlineUsersChanged', (ids) => {
-      setOnlineUserIds(ids)
-      loadUsers()
-    })
-
-    newConnection.on('RoomsChanged', () => {
-      loadRooms()
-    })
-
-    newConnection.start()
-      .then(() => {
-        console.log('Connected to SignalR hub')
-        setConnection(newConnection)
-      })
-      .catch((error) => console.error(error))
-
-    return () => {
-      newConnection.stop().catch(() => {})
-    }
   }, [currentUser])
 
-  // Load saved history + read/delivery status whenever you switch rooms or DM threads
+  // Load saved history + read/delivery status whenever you switch chats
   useEffect(() => {
     if (!currentUser || !activeChat) {
       setLoadedChatKey(null)
@@ -220,19 +182,14 @@ function App() {
     const isRoom = activeChat.type === 'room'
     const targetId = isRoom ? activeChat.room.id : activeChat.user.id
     const chatKey = `${activeChat.type}:${targetId}`
-    const url = isRoom
-      ? `${API_URL}/rooms/${targetId}/messages`
-      : `${API_URL}/messages/${targetId}`
 
     setLoadedChatKey(null)
     setMessages([])
 
-    fetch(url, { credentials: 'include' })
-      .then((res) => (res.ok ? res.json() : null))
+    getChatHistory(activeChat.type, targetId)
       .then((data) => {
         if (cancelled || !data) return
-        const loadedMessages = data.messages || []
-        setMessages(loadedMessages)
+        setMessages(data.messages || [])
         setLoadedChatKey(chatKey)
 
         if (isRoom) {
@@ -252,7 +209,7 @@ function App() {
     }
   }, [currentUser, activeChat])
 
-  // Mark active chat as read once SignalR and this chat's message history are both ready
+  // Mark active chat as read once SignalR and this chat's history are both ready
   useEffect(() => {
     if (!connection || !currentUser || !activeChat || messages.length === 0) return
     const targetId = activeChat.type === 'room' ? activeChat.room.id : activeChat.user.id
@@ -278,31 +235,18 @@ function App() {
   }
 
   const handleCreateRoom = async (name) => {
-    const res = await fetch(`${API_URL}/rooms`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ name }),
-    })
-
-    if (!res.ok) {
-      return (await res.text()) || 'Could not create room.'
-    }
-
-    const created = await res.json()
+    const { room, error } = await createRoom(name)
+    if (error) return error
     if (connection) {
-      await connection.invoke('JoinRoom', created.id)
+      await connection.invoke('JoinRoom', room.id)
     }
     loadRooms()
-    setActiveChat({ type: 'room', room: created })
+    setActiveChat({ type: 'room', room })
     return null
   }
 
   const handleLogout = async () => {
-    await fetch(`${API_URL}/logout`, {
-      method: 'POST',
-      credentials: 'include',
-    })
+    await logout()
     setCurrentUser(null)
   }
 
