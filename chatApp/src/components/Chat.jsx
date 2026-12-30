@@ -1,3 +1,5 @@
+import Avatar from './Avatar'
+
 export default function Chat({
   messages,
   activeChat,
@@ -5,6 +7,9 @@ export default function Chat({
   dmPeerStatus,
   roomReceipts,
   roomMembers = [],
+  onUserHover,
+  onUserHoverEnd,
+  onUserProfileClick,
 }) {
   if (!activeChat) {
     return (
@@ -72,8 +77,19 @@ export default function Chat({
 
           return (
             <div key={message.id} className={`message-row ${isMine ? 'mine' : 'theirs'}`}>
-              <div className="message-bubble">
-                <strong>{message.senderUsername}:</strong> {message.text}
+              <div className="message-line">
+                <Avatar
+                  username={message.senderUsername}
+                  avatarUrl={isMine ? currentUser.avatarUrl : message.senderAvatarUrl}
+                  size={28}
+                  onMouseEnter={(e) => onUserHover?.(message.senderId, e.currentTarget)}
+                  onMouseLeave={() => onUserHoverEnd?.()}
+                  onClick={(e) => onUserProfileClick?.(message.senderId, e.currentTarget)}
+                  title={`View ${message.senderUsername}'s profile`}
+                />
+                <div className="message-bubble">
+                  <strong>{message.senderUsername}:</strong> {message.text}
+                </div>
               </div>
               {dmStatus && (
                 <div className={`receipt-status ${dmStatus === 'Read' ? 'is-read' : ''}`}>

@@ -6,9 +6,10 @@ export function useChatConnection(currentUser, handlers) {
   const [connection, setConnection] = useState(null)
   const handlersRef = useRef(handlers)
   handlersRef.current = handlers
+  const userId = currentUser?.id
 
   useEffect(() => {
-    if (!currentUser) {
+    if (!userId) {
       setConnection(null)
       return
     }
@@ -25,6 +26,8 @@ export function useChatConnection(currentUser, handlers) {
     conn.on('RoomsChanged', () => handlersRef.current.onRoomsChanged())
     conn.on('RoomMembersChanged', (roomId, members) =>
       handlersRef.current.onRoomMembersChanged(roomId, members))
+    conn.on('PresenceChanged', (update) => handlersRef.current.onPresenceChanged(update))
+    conn.on('ProfileUpdated', (profile) => handlersRef.current.onProfileUpdated(profile))
 
     conn.start()
       .then(() => {
@@ -36,7 +39,7 @@ export function useChatConnection(currentUser, handlers) {
     return () => {
       conn.stop().catch(() => {})
     }
-  }, [currentUser])
+  }, [userId])
 
   return connection
 }

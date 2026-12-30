@@ -1,11 +1,18 @@
 export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5090'
 
+export function resolveAvatarUrl(avatarUrl) {
+  if (!avatarUrl) return null
+  if (avatarUrl.startsWith('http://') || avatarUrl.startsWith('https://')) return avatarUrl
+  return `${API_URL}${avatarUrl}`
+}
+
 async function request(path, options = {}) {
+  const isFormData = options.body instanceof FormData
   return fetch(`${API_URL}${path}`, {
     credentials: 'include',
     ...options,
     headers: {
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(!isFormData && options.body ? { 'Content-Type': 'application/json' } : {}),
       ...options.headers,
     },
   })
@@ -61,4 +68,33 @@ export async function getChatHistory(chatType, targetId) {
   const path = chatType === 'room' ? `/rooms/${targetId}/messages` : `/messages/${targetId}`
   const res = await request(path)
   return res.ok ? res.json() : null
+}
+
+export async function updateProfile(bio, statusText) {
+  const res = await request('/profile', {
+    method: 'PUT',
+    body: JSON.stringify({ bio, statusText }),
+  })
+  if (!res.ok) return { error: (await res.text()) || 'Could not update profile.' }
+  return { profile: await res.json() }
+}
+
+export async function updatePresence(presence) {
+  const res = await request('/profile/presence', {
+    method: 'PUT',
+    body: JSON.stringify({ presence }),
+  })
+  if (!res.ok) return null
+  return res.json()
+}
+
+export async function uploadAvatar(file) {
+  const formData = new FormData()
+  formData.append('file', file)
+  const res = await request('/profile/avatar', {
+    method: 'POST',
+    body: formData,
+  })
+  if (!res.ok) return { error: (await res.text()) || 'Upload failed.' }
+  return await res.json()
 }

@@ -1,9 +1,22 @@
 import { useState, useEffect, useRef } from 'react'
 import './App.css'
 import Auth from './components/Auth'
+import Avatar from './components/Avatar'
 import Chat from './components/Chat'
+import EditProfileModal from './components/EditProfileModal'
 import Hubs from './components/Hubs'
-import { createRoom, getChatHistory, getMe, getRooms, getUsers, logout } from './api'
+import ProfileMenu from './components/ProfileMenu'
+import UserProfileCard from './components/UserProfileCard'
+import {
+  createRoom,
+  getChatHistory,
+  getMe,
+  getRooms,
+  getUsers,
+  logout,
+  updatePresence,
+  updateProfile,
+} from './api'
 import { useChatConnection } from './hooks/useChatConnection'
 
 const EMPTY_DM_STATUS = { lastDeliveredMessageId: 0, lastReadMessageId: 0 }
@@ -13,7 +26,6 @@ function App() {
   const [checkingAuth, setCheckingAuth] = useState(true)
   const [rooms, setRooms] = useState([])
   const [users, setUsers] = useState([])
-  const [onlineUserIds, setOnlineUserIds] = useState([])
   const [activeChat, setActiveChat] = useState(null) // { type: 'dm', user } | { type: 'room', room }
   const [loadedChatKey, setLoadedChatKey] = useState(null)
   const [messages, setMessages] = useState([])
@@ -21,9 +33,65 @@ function App() {
   const [roomReceipts, setRoomReceipts] = useState([])
   const [roomMembers, setRoomMembers] = useState([])
   const [showMembers, setShowMembers] = useState(true)
+  const [showEditProfile, setShowEditProfile] = useState(false)
+  const [profileCard, setProfileCard] = useState(null) // { userId, rect, pinned }
   const [newMessage, setNewMessage] = useState('')
 
   const lastMarkedReadRef = useRef({})
+  const hoverOpenTimerRef = useRef(null)
+  const hoverCloseTimerRef = useRef(null)
+
+  const clearHoverTimers = () => {
+    clearTimeout(hoverOpenTimerRef.current)
+    clearTimeout(hoverCloseTimerRef.current)
+  }
+
+  const handleUserHover = (userId, el) => {
+    if (!el) return
+    clearTimeout(hoverCloseTimerRef.current)
+    const rect = el.getBoundingClientRect()
+    clearTimeout(hoverOpenTimerRef.current)
+    hoverOpenTimerRef.current = setTimeout(() => {
+      setProfileCard((prev) => (prev?.pinned ? prev : { userId, rect, pinned: false }))
+    }, 200)
+  }
+
+  const handleUserHoverEnd = () => {
+    clearTimeout(hoverOpenTimerRef.current)
+    hoverCloseTimerRef.current = setTimeout(() => {
+      setProfileCard((prev) => (prev?.pinned ? prev : null))
+    }, 150)
+  }
+
+  const handleUserProfileClick = (userId, el) => {
+    if (!el) return
+    clearHoverTimers()
+    const rect = el.getBoundingClientRect()
+    setProfileCard((prev) =>
+      prev?.pinned && prev.userId === userId ? null : { userId, rect, pinned: true }
+    )
+  }
+
+  const findUserProfile = (userId) => {
+    if (currentUser && currentUser.id === userId) return currentUser
+    const fromUsers = users.find((u) => u.id === userId)
+    if (fromUsers) return fromUsers
+    const fromMembers = roomMembers.find((m) => m.id === userId)
+    if (fromMembers) return fromMembers
+    const fromMessages = messages.find((m) => m.senderId === userId)
+    if (fromMessages) {
+      return {
+        id: fromMessages.senderId,
+        username: fromMessages.senderUsername,
+        avatarUrl: fromMessages.senderAvatarUrl,
+        bio: '',
+        statusText: '',
+        presence: 'offline',
+        lastSeenAt: null,
+      }
+    }
+    return null
+  }
 
   const loadUsers = () => getUsers().then(setUsers).catch(() => {})
   const loadRooms = () => getRooms().then(setRooms).catch(() => {})
@@ -128,8 +196,7 @@ function App() {
       }
     },
 
-    onOnlineUsersChanged: (ids) => {
-      setOnlineUserIds(ids)
+    onOnlineUsersChanged: () => {
       loadUsers()
     },
 
@@ -140,15 +207,72 @@ function App() {
         setRoomMembers(members)
       }
     },
+
+    onPresenceChanged: (update) => {
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === update.userId
+            ? { ...u, presence: update.presence, lastSeenAt: update.lastSeenAt ?? u.lastSeenAt }
+            : u
+        )
+      )
+      setRoomMembers((prev) =>
+        prev.map((m) =>
+          m.id === update.userId
+            ? { ...m, presence: update.presence, lastSeenAt: update.lastSeenAt ?? m.lastSeenAt }
+            : m
+        )
+      )
+    },
+
+    onProfileUpdated: (profile) => {
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === profile.id
+            ? {
+                ...u,
+                avatarUrl: profile.avatarUrl,
+                bio: profile.bio,
+                statusText: profile.statusText,
+                presence: profile.presence,
+                lastSeenAt: profile.lastSeenAt,
+              }
+            : u
+        )
+      )
+      setRoomMembers((prev) =>
+        prev.map((m) =>
+          m.id === profile.id
+            ? {
+                ...m,
+                avatarUrl: profile.avatarUrl,
+                bio: profile.bio,
+                statusText: profile.statusText,
+                presence: profile.presence,
+                lastSeenAt: profile.lastSeenAt,
+              }
+            : m
+        )
+      )
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.senderId === profile.id ? { ...msg, senderAvatarUrl: profile.avatarUrl } : msg
+        )
+      )
+    },
   })
 
-  // Update browser tab title with total unread count
+  // Update browser tab title with total unread count (muted in Do Not Disturb)
   useEffect(() => {
+    if (currentUser?.presence === 'dnd') {
+      document.title = 'chatapp'
+      return
+    }
     const total =
       users.reduce((sum, u) => sum + (u.unreadCount || 0), 0) +
       rooms.reduce((sum, r) => sum + (r.unreadCount || 0), 0)
     document.title = total > 0 ? `(${total}) chatapp` : 'chatapp'
-  }, [users, rooms])
+  }, [users, rooms, currentUser?.presence])
 
   // Check if the browser already has a valid auth cookie on page load
   useEffect(() => {
@@ -163,19 +287,20 @@ function App() {
     if (!currentUser) {
       setRooms([])
       setUsers([])
-      setOnlineUserIds([])
       setActiveChat(null)
       setLoadedChatKey(null)
       setMessages([])
       setDmPeerStatus(EMPTY_DM_STATUS)
       setRoomReceipts([])
       setRoomMembers([])
+      setShowEditProfile(false)
+      setProfileCard(null)
       lastMarkedReadRef.current = {}
       return
     }
     loadUsers()
     loadRooms()
-  }, [currentUser])
+  }, [currentUser?.id])
 
   // Load saved history + read/delivery status whenever you switch chats
   useEffect(() => {
@@ -219,7 +344,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [currentUser, activeChat])
+  }, [currentUser?.id, activeChat])
 
   // Mark active chat as read once SignalR and this chat's history are both ready
   useEffect(() => {
@@ -233,7 +358,7 @@ function App() {
     lastMarkedReadRef.current[chatKey] = lastMsg.id
 
     connection.invoke('MarkRead', activeChat.type, targetId, lastMsg.id).catch(() => {})
-  }, [connection, currentUser, activeChat, loadedChatKey, messages])
+  }, [connection, currentUser?.id, activeChat, loadedChatKey, messages])
 
   const handleSelectRoom = async (room) => {
     if (!room.isMember && connection) {
@@ -255,6 +380,21 @@ function App() {
     loadRooms()
     setActiveChat({ type: 'room', room })
     return null
+  }
+
+  const handleChangePresence = async (nextPresence) => {
+    const res = await updatePresence(nextPresence)
+    if (res) {
+      setCurrentUser((prev) => (prev ? { ...prev, presence: res.presence } : prev))
+    }
+  }
+
+  const handleQuickStatusSave = async (statusText) => {
+    if (!currentUser) return
+    const { profile } = await updateProfile(currentUser.bio || '', statusText)
+    if (profile) {
+      setCurrentUser(profile)
+    }
   }
 
   const handleLogout = async () => {
@@ -296,17 +436,18 @@ function App() {
       <Hubs
         rooms={rooms}
         users={users}
-        onlineUserIds={onlineUserIds}
         activeChat={activeChat}
         onSelectRoom={handleSelectRoom}
         onSelectUser={(user) => setActiveChat({ type: 'dm', user })}
         onCreateRoom={handleCreateRoom}
+        onUserHover={handleUserHover}
+        onUserHoverEnd={handleUserHoverEnd}
+        onUserProfileClick={handleUserProfileClick}
       />
       <div className="chat-container">
         <div className="chat-header">
           <span>
-            Logged in as <strong>{currentUser.username}</strong>
-            {activeTitle && <> &middot; <strong>{activeTitle}</strong></>}
+            {activeTitle ? <strong>{activeTitle}</strong> : <span>Select a conversation</span>}
           </span>
           <div className="header-actions">
             {activeChat?.type === 'room' && (
@@ -314,7 +455,13 @@ function App() {
                 Members ({roomMembers.length})
               </button>
             )}
-            <button onClick={handleLogout}>Log out</button>
+            <ProfileMenu
+              currentUser={currentUser}
+              onChangePresence={handleChangePresence}
+              onQuickStatusSave={handleQuickStatusSave}
+              onOpenEditProfile={() => setShowEditProfile(true)}
+              onLogout={handleLogout}
+            />
           </div>
         </div>
         <div className="chat-body">
@@ -325,19 +472,32 @@ function App() {
             dmPeerStatus={dmPeerStatus}
             roomReceipts={roomReceipts}
             roomMembers={roomMembers}
+            onUserHover={handleUserHover}
+            onUserHoverEnd={handleUserHoverEnd}
+            onUserProfileClick={handleUserProfileClick}
           />
           {activeChat?.type === 'room' && showMembers && (
             <aside className="members-panel">
               <div className="sidebar-title">Members ({roomMembers.length})</div>
               {roomMembers.map((member) => {
-                const isOnline =
-                  member.id === currentUser.id || onlineUserIds.includes(member.id)
+                const isMe = member.id === currentUser.id
                 return (
-                  <div key={member.id} className="member-item">
-                    <span className={`status-dot ${isOnline ? 'online' : ''}`} />
-                    <span>
+                  <div
+                    key={member.id}
+                    className="member-item clickable"
+                    onMouseEnter={(e) => handleUserHover(member.id, e.currentTarget)}
+                    onMouseLeave={handleUserHoverEnd}
+                    onClick={(e) => handleUserProfileClick(member.id, e.currentTarget)}
+                  >
+                    <Avatar
+                      username={member.username}
+                      avatarUrl={isMe ? currentUser.avatarUrl : member.avatarUrl}
+                      presence={isMe ? currentUser.presence || 'online' : member.presence || 'offline'}
+                      size={26}
+                    />
+                    <span className="member-name">
                       {member.username}
-                      {member.id === currentUser.id && ' (you)'}
+                      {isMe && ' (you)'}
                     </span>
                   </div>
                 )
@@ -358,6 +518,31 @@ function App() {
           </button>
         </form>
       </div>
+
+      {showEditProfile && (
+        <EditProfileModal
+          currentUser={currentUser}
+          onProfileUpdated={setCurrentUser}
+          onClose={() => setShowEditProfile(false)}
+        />
+      )}
+
+      {profileCard && (
+        <UserProfileCard
+          user={findUserProfile(profileCard.userId)}
+          anchorRect={profileCard.rect}
+          isMe={profileCard.userId === currentUser.id}
+          pinned={profileCard.pinned}
+          onMouseEnter={() => clearTimeout(hoverCloseTimerRef.current)}
+          onMouseLeave={handleUserHoverEnd}
+          onSendMessage={(user) => setActiveChat({ type: 'dm', user })}
+          onOpenEditProfile={() => setShowEditProfile(true)}
+          onClose={() => {
+            clearHoverTimers()
+            setProfileCard(null)
+          }}
+        />
+      )}
     </div>
   )
 }

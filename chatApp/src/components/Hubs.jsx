@@ -1,13 +1,16 @@
 import { useState } from 'react'
+import Avatar from './Avatar'
 
 export default function Hubs({
   rooms,
   users,
-  onlineUserIds,
   activeChat,
   onSelectRoom,
   onSelectUser,
   onCreateRoom,
+  onUserHover,
+  onUserHoverEnd,
+  onUserProfileClick,
 }) {
   const [roomName, setRoomName] = useState('')
   const [roomError, setRoomError] = useState('')
@@ -58,16 +61,27 @@ export default function Hubs({
       <div className="sidebar-title">Direct Messages</div>
       {users.length === 0 && <div className="sidebar-empty">No other users yet</div>}
       {users.map((user) => {
-        const isOnline = onlineUserIds.includes(user.id)
         const isSelected = activeChat?.type === 'dm' && activeChat.user.id === user.id
         const unread = user.unreadCount || 0
         return (
           <div
             key={user.id}
             onClick={() => onSelectUser(user)}
+            onMouseEnter={(e) => onUserHover?.(user.id, e.currentTarget)}
+            onMouseLeave={() => onUserHoverEnd?.()}
             className={`group ${isSelected ? 'selected' : ''} ${unread > 0 ? 'has-unread' : ''}`}
           >
-            <span className={`status-dot ${isOnline ? 'online' : ''}`} />
+            <Avatar
+              username={user.username}
+              avatarUrl={user.avatarUrl}
+              presence={user.presence || 'offline'}
+              size={28}
+              onClick={(e) => {
+                e.stopPropagation()
+                onUserProfileClick?.(user.id, e.currentTarget)
+              }}
+              title={`View ${user.username}'s profile`}
+            />
             <span className="item-label">{user.username}</span>
             {unread > 0 && <span className="unread-badge">{unread}</span>}
           </div>
