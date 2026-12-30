@@ -8,6 +8,7 @@ public class MessageRepository(NpgsqlDataSource db)
     public async Task<DirectMessageDto> InsertDirectMessageAsync(
         int senderId,
         string senderUsername,
+        string? senderAvatarUrl,
         int recipientId,
         string text)
     {
@@ -28,6 +29,7 @@ public class MessageRepository(NpgsqlDataSource db)
             Id: reader.GetInt32(0),
             SenderId: senderId,
             SenderUsername: senderUsername,
+            SenderAvatarUrl: senderAvatarUrl,
             ReceiverId: recipientId,
             Text: text,
             SentAt: reader.GetDateTime(1));
@@ -37,9 +39,10 @@ public class MessageRepository(NpgsqlDataSource db)
     {
         await using var cmd = db.CreateCommand(
             """
-            SELECT m.id, m.sender_id, u.username, m.receiver_id, m.message_text, m.sent_at
+            SELECT m.id, m.sender_id, u.username, p.avatar_url, m.receiver_id, m.message_text, m.sent_at
             FROM messages m
             JOIN users u ON u.id = m.sender_id
+            LEFT JOIN user_profiles p ON p.user_id = m.sender_id
             WHERE (m.sender_id = @me AND m.receiver_id = @other)
                OR (m.sender_id = @other AND m.receiver_id = @me)
             ORDER BY m.sent_at ASC, m.id ASC
@@ -52,12 +55,13 @@ public class MessageRepository(NpgsqlDataSource db)
         while (await reader.ReadAsync())
         {
             messages.Add(new DirectMessageDto(
-                reader.GetInt32(0),
-                reader.GetInt32(1),
-                reader.GetString(2),
-                reader.GetInt32(3),
-                reader.GetString(4),
-                reader.GetDateTime(5)));
+                Id: reader.GetInt32(0),
+                SenderId: reader.GetInt32(1),
+                SenderUsername: reader.GetString(2),
+                SenderAvatarUrl: reader.IsDBNull(3) ? null : reader.GetString(3),
+                ReceiverId: reader.GetInt32(4),
+                Text: reader.GetString(5),
+                SentAt: reader.GetDateTime(6)));
         }
 
         return messages;

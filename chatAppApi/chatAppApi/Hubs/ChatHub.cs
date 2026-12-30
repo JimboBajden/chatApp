@@ -1,8 +1,8 @@
-using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using chatAppApi.Data;
 using chatAppApi.Models;
+using chatAppApi.Services;
 
 namespace chatAppApi.Hubs;
 
@@ -10,10 +10,10 @@ namespace chatAppApi.Hubs;
 public class ChatHub(
     MessageRepository messages,
     RoomRepository rooms,
-    ReadReceiptRepository receipts) : Hub
+    ReadReceiptRepository receipts,
+    ProfileRepository profiles,
+    PresenceTracker presence) : Hub
 {
-    private static readonly ConcurrentDictionary<int, int> OnlineUsers = new();
-
     private int CurrentUserId => int.Parse(Context.UserIdentifier!);
     private string CurrentUsername => Context.User!.Identity!.Name!;
 
@@ -21,8 +21,9 @@ public class ChatHub(
     {
         if (string.IsNullOrWhiteSpace(message)) return;
 
+        var avatarUrl = await profiles.GetAvatarUrlAsync(CurrentUserId);
         var saved = await messages.InsertDirectMessageAsync(
-            CurrentUserId, CurrentUsername, recipientId, message.Trim());
+            CurrentUserId, CurrentUsername, avatarUrl, recipientId, message.Trim());
 
         await receipts.UpsertCursorAsync(CurrentUserId, "dm", recipientId, saved.Id, saved.Id);
 
@@ -49,8 +50,9 @@ public class ChatHub(
         if (string.IsNullOrWhiteSpace(message)) return;
         if (!await rooms.IsMemberAsync(roomId, CurrentUserId)) return;
 
+        var avatarUrl = await profiles.GetAvatarUrlAsync(CurrentUserId);
         var saved = await rooms.InsertRoomMessageAsync(
-            roomId, CurrentUserId, CurrentUsername, message.Trim());
+            roomId, CurrentUserId, CurrentUsername, avatarUrl, message.Trim());
 
         await receipts.UpsertCursorAsync(CurrentUserId, "room", roomId, saved.Id, saved.Id);
         await Clients.Group(RoomGroup(roomId)).SendAsync("ReceiveRoomMessage", saved);
@@ -76,7 +78,8 @@ public class ChatHub(
 
     public override async Task OnConnectedAsync()
     {
-        OnlineUsers.AddOrUpdate(CurrentUserId, 1, (_, count) => count + 1);
+        var chosenPresence = await profiles.GetChosenPresenceAsync(CurrentUserId);
+        presence.UserConnected(CurrentUserId, chosenPresence);
 
         foreach (var roomId in await rooms.GetMemberRoomIdsAsync(CurrentUserId))
         {
@@ -95,19 +98,25 @@ public class ChatHub(
             await BroadcastStatusAsync(CreateStatus("room", roomId, cursor), includeSelf: false);
         }
 
-        await Clients.All.SendAsync("OnlineUsersChanged", OnlineUsers.Keys.ToArray());
+        var visibleStatus = presence.GetVisibleStatus(CurrentUserId, chosenPresence);
+        await Clients.All.SendAsync("OnlineUsersChanged", presence.GetVisibleOnlineUserIds());
+        await Clients.All.SendAsync("PresenceChanged",
+            new PresenceUpdateDto(CurrentUserId, visibleStatus, null));
+
         await base.OnConnectedAsync();
     }
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        OnlineUsers.AddOrUpdate(CurrentUserId, 0, (_, count) => count - 1);
-        if (OnlineUsers.TryGetValue(CurrentUserId, out var remaining) && remaining <= 0)
+        var wentOffline = presence.UserDisconnected(CurrentUserId);
+        if (wentOffline)
         {
-            OnlineUsers.TryRemove(CurrentUserId, out _);
+            var lastSeenAt = await profiles.TouchLastSeenAsync(CurrentUserId);
+            await Clients.All.SendAsync("PresenceChanged",
+                new PresenceUpdateDto(CurrentUserId, "offline", lastSeenAt));
         }
 
-        await Clients.All.SendAsync("OnlineUsersChanged", OnlineUsers.Keys.ToArray());
+        await Clients.All.SendAsync("OnlineUsersChanged", presence.GetVisibleOnlineUserIds());
         await base.OnDisconnectedAsync(exception);
     }
 

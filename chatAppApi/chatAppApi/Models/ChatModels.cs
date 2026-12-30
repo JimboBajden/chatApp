@@ -4,12 +4,34 @@ public record AuthRequest(string Username, string Password);
 
 public record CreateRoomRequest(string Name);
 
-public record UserSummary(int Id, string Username, int UnreadCount);
+public record UpdateProfileRequest(string Bio, string StatusText);
+
+public record UpdatePresenceRequest(string Presence);
+
+public record UserProfileDto(
+    int Id,
+    string Username,
+    string? AvatarUrl,
+    string Bio,
+    string StatusText,
+    string Presence,
+    DateTime? LastSeenAt);
+
+public record UserSummary(
+    int Id,
+    string Username,
+    int UnreadCount,
+    string? AvatarUrl,
+    string Bio,
+    string StatusText,
+    string Presence,
+    DateTime? LastSeenAt);
 
 public record DirectMessageDto(
     int Id,
     int SenderId,
     string SenderUsername,
+    string? SenderAvatarUrl,
     int ReceiverId,
     string Text,
     DateTime SentAt);
@@ -21,6 +43,7 @@ public record RoomMessageDto(
     int RoomId,
     int SenderId,
     string SenderUsername,
+    string? SenderAvatarUrl,
     string Text,
     DateTime SentAt);
 
@@ -40,7 +63,19 @@ public record ChatStatusUpdate(
     int LastDeliveredMessageId,
     int LastReadMessageId);
 
-public record RoomMemberDto(int Id, string Username);
+public record RoomMemberDto(
+    int Id,
+    string Username,
+    string? AvatarUrl,
+    string Bio,
+    string StatusText,
+    string Presence,
+    DateTime? LastSeenAt);
+
+public record PresenceUpdateDto(
+    int UserId,
+    string Presence,
+    DateTime? LastSeenAt);
 
 public record DmHistoryResponse(
     IReadOnlyList<DirectMessageDto> Messages,

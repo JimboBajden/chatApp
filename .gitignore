@@ -17,5 +17,8 @@ obj/
 .env.local
 !.env.example
 
+# User uploaded avatars (local dev)
+chatAppApi/chatAppApi/wwwroot/uploads/
+
 # Installers / archives
 *.deb

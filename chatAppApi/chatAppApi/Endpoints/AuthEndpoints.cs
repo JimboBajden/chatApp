@@ -30,6 +30,7 @@ public static class AuthEndpoints
         app.MapPost("/login", async (
             AuthRequest request,
             UserRepository users,
+            ProfileRepository profiles,
             IPasswordHasher<User> passwordHasher,
             HttpContext httpContext) =>
         {
@@ -55,7 +56,8 @@ public static class AuthEndpoints
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 new ClaimsPrincipal(identity));
 
-            return Results.Ok(new { id = user.Id, username = user.Username });
+            var profile = await profiles.GetProfileAsync(user.Id);
+            return Results.Ok(profile);
         });
 
         app.MapPost("/logout", async (HttpContext httpContext) =>
@@ -64,11 +66,10 @@ public static class AuthEndpoints
             return Results.Ok();
         });
 
-        app.MapGet("/me", (ClaimsPrincipal user) =>
+        app.MapGet("/me", async (ClaimsPrincipal user, ProfileRepository profiles) =>
         {
-            var id = user.GetUserId();
-            var username = user.Identity?.Name;
-            return Results.Ok(new { id, username });
+            var profile = await profiles.GetProfileAsync(user.GetUserId());
+            return profile is null ? Results.Unauthorized() : Results.Ok(profile);
         }).RequireAuthorization();
     }
 

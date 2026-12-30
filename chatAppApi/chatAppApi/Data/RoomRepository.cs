@@ -1,9 +1,10 @@
 using Npgsql;
 using chatAppApi.Models;
+using chatAppApi.Services;
 
 namespace chatAppApi.Data;
 
-public class RoomRepository(NpgsqlDataSource db)
+public class RoomRepository(NpgsqlDataSource db, PresenceTracker presence)
 {
     public async Task<List<RoomSummary>> GetRoomsForUserAsync(int myUserId)
     {
@@ -112,9 +113,14 @@ public class RoomRepository(NpgsqlDataSource db)
     {
         await using var cmd = db.CreateCommand(
             """
-            SELECT u.id, u.username
+            SELECT u.id, u.username, p.avatar_url,
+                   COALESCE(p.bio, ''),
+                   COALESCE(p.status_text, ''),
+                   COALESCE(p.presence, 'online'),
+                   p.last_seen_at
             FROM room_members rm
             JOIN users u ON u.id = rm.user_id
+            LEFT JOIN user_profiles p ON p.user_id = u.id
             WHERE rm.room_id = @roomId
             ORDER BY u.username ASC
             """);
@@ -124,9 +130,16 @@ public class RoomRepository(NpgsqlDataSource db)
         await using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
+            var id = reader.GetInt32(0);
+            var dbPresence = reader.GetString(5);
             members.Add(new RoomMemberDto(
-                reader.GetInt32(0),
-                reader.GetString(1)));
+                Id: id,
+                Username: reader.GetString(1),
+                AvatarUrl: reader.IsDBNull(2) ? null : reader.GetString(2),
+                Bio: reader.GetString(3),
+                StatusText: reader.GetString(4),
+                Presence: presence.GetVisibleStatus(id, dbPresence),
+                LastSeenAt: reader.IsDBNull(6) ? null : reader.GetDateTime(6)));
         }
 
         return members;
@@ -136,6 +149,7 @@ public class RoomRepository(NpgsqlDataSource db)
         int roomId,
         int senderId,
         string senderUsername,
+        string? senderAvatarUrl,
         string text)
     {
         await using var cmd = db.CreateCommand(
@@ -156,6 +170,7 @@ public class RoomRepository(NpgsqlDataSource db)
             RoomId: roomId,
             SenderId: senderId,
             SenderUsername: senderUsername,
+            SenderAvatarUrl: senderAvatarUrl,
             Text: text,
             SentAt: reader.GetDateTime(1));
     }
@@ -164,9 +179,10 @@ public class RoomRepository(NpgsqlDataSource db)
     {
         await using var cmd = db.CreateCommand(
             """
-            SELECT rm.id, rm.room_id, rm.sender_id, u.username, rm.message_text, rm.sent_at
+            SELECT rm.id, rm.room_id, rm.sender_id, u.username, p.avatar_url, rm.message_text, rm.sent_at
             FROM room_messages rm
             JOIN users u ON u.id = rm.sender_id
+            LEFT JOIN user_profiles p ON p.user_id = rm.sender_id
             WHERE rm.room_id = @roomId
             ORDER BY rm.sent_at ASC, rm.id ASC
             """);
@@ -177,12 +193,13 @@ public class RoomRepository(NpgsqlDataSource db)
         while (await reader.ReadAsync())
         {
             messages.Add(new RoomMessageDto(
-                reader.GetInt32(0),
-                reader.GetInt32(1),
-                reader.GetInt32(2),
-                reader.GetString(3),
-                reader.GetString(4),
-                reader.GetDateTime(5)));
+                Id: reader.GetInt32(0),
+                RoomId: reader.GetInt32(1),
+                SenderId: reader.GetInt32(2),
+                SenderUsername: reader.GetString(3),
+                SenderAvatarUrl: reader.IsDBNull(4) ? null : reader.GetString(4),
+                Text: reader.GetString(5),
+                SentAt: reader.GetDateTime(6)));
         }
 
         return messages;

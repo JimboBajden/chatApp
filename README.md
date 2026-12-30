@@ -102,6 +102,15 @@ CREATE TABLE IF NOT EXISTS chat_reads (
     PRIMARY KEY (user_id, chat_type, target_id)
 );
 
+CREATE TABLE IF NOT EXISTS user_profiles (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    avatar_url TEXT,
+    bio TEXT NOT NULL DEFAULT '',
+    status_text TEXT NOT NULL DEFAULT '',
+    presence TEXT NOT NULL DEFAULT 'online' CHECK (presence IN ('online', 'idle', 'dnd', 'invisible')),
+    last_seen_at TIMESTAMPTZ
+);
+
 CREATE INDEX IF NOT EXISTS idx_room_members_user_id
     ON room_members (user_id);
 
