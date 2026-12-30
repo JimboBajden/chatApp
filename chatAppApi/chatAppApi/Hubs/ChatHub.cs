@@ -39,6 +39,9 @@ public class ChatHub(
 
         await rooms.AddMemberAsync(roomId, CurrentUserId);
         await Groups.AddToGroupAsync(Context.ConnectionId, RoomGroup(roomId));
+
+        var members = await rooms.GetRoomMembersAsync(roomId);
+        await Clients.Group(RoomGroup(roomId)).SendAsync("RoomMembersChanged", roomId, members);
     }
 
     public async Task SendRoomMessage(int roomId, string message)

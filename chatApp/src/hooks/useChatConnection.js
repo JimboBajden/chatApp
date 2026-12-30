@@ -23,6 +23,8 @@ export function useChatConnection(currentUser, handlers) {
     conn.on('ChatStatusUpdated', (status) => handlersRef.current.onStatusUpdated(status))
     conn.on('OnlineUsersChanged', (ids) => handlersRef.current.onOnlineUsersChanged(ids))
     conn.on('RoomsChanged', () => handlersRef.current.onRoomsChanged())
+    conn.on('RoomMembersChanged', (roomId, members) =>
+      handlersRef.current.onRoomMembersChanged(roomId, members))
 
     conn.start()
       .then(() => {

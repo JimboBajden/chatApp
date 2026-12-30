@@ -108,6 +108,30 @@ public class RoomRepository(NpgsqlDataSource db)
         return roomIds;
     }
 
+    public async Task<List<RoomMemberDto>> GetRoomMembersAsync(int roomId)
+    {
+        await using var cmd = db.CreateCommand(
+            """
+            SELECT u.id, u.username
+            FROM room_members rm
+            JOIN users u ON u.id = rm.user_id
+            WHERE rm.room_id = @roomId
+            ORDER BY u.username ASC
+            """);
+        cmd.Parameters.AddWithValue("roomId", roomId);
+
+        var members = new List<RoomMemberDto>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            members.Add(new RoomMemberDto(
+                reader.GetInt32(0),
+                reader.GetString(1)));
+        }
+
+        return members;
+    }
+
     public async Task<RoomMessageDto> InsertRoomMessageAsync(
         int roomId,
         int senderId,

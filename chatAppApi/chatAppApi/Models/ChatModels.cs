@@ -40,10 +40,13 @@ public record ChatStatusUpdate(
     int LastDeliveredMessageId,
     int LastReadMessageId);
 
+public record RoomMemberDto(int Id, string Username);
+
 public record DmHistoryResponse(
     IReadOnlyList<DirectMessageDto> Messages,
     PeerStatusDto PeerStatus);
 
 public record RoomHistoryResponse(
     IReadOnlyList<RoomMessageDto> Messages,
-    IReadOnlyList<RoomReceiptDto> ReadReceipts);
+    IReadOnlyList<RoomReceiptDto> ReadReceipts,
+    IReadOnlyList<RoomMemberDto> Members);

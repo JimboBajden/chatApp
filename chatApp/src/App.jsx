@@ -19,6 +19,8 @@ function App() {
   const [messages, setMessages] = useState([])
   const [dmPeerStatus, setDmPeerStatus] = useState(EMPTY_DM_STATUS)
   const [roomReceipts, setRoomReceipts] = useState([])
+  const [roomMembers, setRoomMembers] = useState([])
+  const [showMembers, setShowMembers] = useState(true)
   const [newMessage, setNewMessage] = useState('')
 
   const lastMarkedReadRef = useRef({})
@@ -132,6 +134,12 @@ function App() {
     },
 
     onRoomsChanged: loadRooms,
+
+    onRoomMembersChanged: (roomId, members) => {
+      if (activeChat?.type === 'room' && activeChat.room.id === roomId) {
+        setRoomMembers(members)
+      }
+    },
   })
 
   // Update browser tab title with total unread count
@@ -161,6 +169,7 @@ function App() {
       setMessages([])
       setDmPeerStatus(EMPTY_DM_STATUS)
       setRoomReceipts([])
+      setRoomMembers([])
       lastMarkedReadRef.current = {}
       return
     }
@@ -175,6 +184,7 @@ function App() {
       setMessages([])
       setDmPeerStatus(EMPTY_DM_STATUS)
       setRoomReceipts([])
+      setRoomMembers([])
       return
     }
 
@@ -194,10 +204,12 @@ function App() {
 
         if (isRoom) {
           setRoomReceipts(data.readReceipts || [])
+          setRoomMembers(data.members || [])
           setDmPeerStatus(EMPTY_DM_STATUS)
         } else {
           setDmPeerStatus(data.peerStatus || EMPTY_DM_STATUS)
           setRoomReceipts([])
+          setRoomMembers([])
         }
 
         clearUnread(activeChat.type, targetId)
@@ -296,15 +308,42 @@ function App() {
             Logged in as <strong>{currentUser.username}</strong>
             {activeTitle && <> &middot; <strong>{activeTitle}</strong></>}
           </span>
-          <button onClick={handleLogout}>Log out</button>
+          <div className="header-actions">
+            {activeChat?.type === 'room' && (
+              <button type="button" onClick={() => setShowMembers((prev) => !prev)}>
+                Members ({roomMembers.length})
+              </button>
+            )}
+            <button onClick={handleLogout}>Log out</button>
+          </div>
         </div>
-        <Chat
-          messages={messages}
-          activeChat={activeChat}
-          currentUser={currentUser}
-          dmPeerStatus={dmPeerStatus}
-          roomReceipts={roomReceipts}
-        />
+        <div className="chat-body">
+          <Chat
+            messages={messages}
+            activeChat={activeChat}
+            currentUser={currentUser}
+            dmPeerStatus={dmPeerStatus}
+            roomReceipts={roomReceipts}
+          />
+          {activeChat?.type === 'room' && showMembers && (
+            <aside className="members-panel">
+              <div className="sidebar-title">Members ({roomMembers.length})</div>
+              {roomMembers.map((member) => {
+                const isOnline =
+                  member.id === currentUser.id || onlineUserIds.includes(member.id)
+                return (
+                  <div key={member.id} className="member-item">
+                    <span className={`status-dot ${isOnline ? 'online' : ''}`} />
+                    <span>
+                      {member.username}
+                      {member.id === currentUser.id && ' (you)'}
+                    </span>
+                  </div>
+                )
+              })}
+            </aside>
+          )}
+        </div>
         <form className="input-container" onSubmit={handleSendMessage}>
           <input
             type="text"

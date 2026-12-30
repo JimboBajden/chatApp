@@ -51,7 +51,8 @@ public static class RoomEndpoints
 
             var history = await rooms.GetRoomMessagesAsync(roomId);
             var roomReceipts = await receipts.GetRoomReceiptsAsync(roomId);
-            return Results.Ok(new RoomHistoryResponse(history, roomReceipts));
+            var members = await rooms.GetRoomMembersAsync(roomId);
+            return Results.Ok(new RoomHistoryResponse(history, roomReceipts, members));
         }).RequireAuthorization();
     }
 }
