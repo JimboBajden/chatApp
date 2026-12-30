@@ -1,0 +1,13 @@
+.git
+.gitignore
+.idea
+.vs
+**/bin
+**/obj
+**/node_modules
+**/dist
+chatApp/.env
+chatApp/.env.local
+chatAppApi/chatAppApi/wwwroot
+*.DotSettings.user
+*.deb

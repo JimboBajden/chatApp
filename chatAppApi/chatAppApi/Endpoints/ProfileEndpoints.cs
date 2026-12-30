@@ -72,7 +72,7 @@ public static class ProfileEndpoints
             ClaimsPrincipal user,
             ProfileRepository profiles,
             PresenceTracker presence,
-            IWebHostEnvironment env,
+            StoragePaths storage,
             IHubContext<ChatHub> hubContext) =>
         {
             if (file.Length == 0) return Results.BadRequest("No file uploaded.");
@@ -85,7 +85,7 @@ public static class ProfileEndpoints
             }
 
             var myId = user.GetUserId();
-            var uploadsDir = Path.Combine(env.ContentRootPath, "wwwroot", "uploads", "avatars");
+            var uploadsDir = storage.AvatarsDir;
             Directory.CreateDirectory(uploadsDir);
 
             // Clean up any previous avatar files for this user

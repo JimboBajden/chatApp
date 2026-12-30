@@ -17,8 +17,8 @@ obj/
 .env.local
 !.env.example
 
-# User uploaded avatars (local dev)
-chatAppApi/chatAppApi/wwwroot/uploads/
+# Built frontend / uploaded avatars inside ASP.NET Core wwwroot
+chatAppApi/chatAppApi/wwwroot/
 
 # Installers / archives
 *.deb

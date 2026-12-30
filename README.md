@@ -125,7 +125,35 @@ CREATE INDEX IF NOT EXISTS idx_chat_reads_target
 
 ## Endpoints & Hub Overview
 
+- **Health:** `GET /health`
 - **Auth:** `POST /register`, `POST /login`, `POST /logout`, `GET /me`
+- **Profiles:** `GET /profile/me`, `PUT /profile`, `PUT /profile/presence`, `POST /profile/avatar`
 - **DMs:** `GET /users`, `GET /messages/{otherUserId}`
 - **Rooms:** `GET /rooms`, `POST /rooms`, `GET /rooms/{roomId}/messages`
 - **SignalR Hub (`/chatHub`):** `SendDirectMessage`, `JoinRoom`, `SendRoomMessage`, `MarkDelivered`, `MarkRead`
+
+---
+
+## Deploying to Azure
+
+The same codebase runs locally (`localhost`) and on Azure (single-origin ASP.NET Core serving both the API/SignalR and the built React frontend):
+
+1. **Create an Azure Database for PostgreSQL Flexible Server** (tables & indexes are created automatically on startup by `DatabaseInitializer`).
+2. **Create an Azure App Service (Linux, .NET 10 or Docker container using `Dockerfile`):**
+   - Set **Configuration → General settings → WebSockets: On** (and **ARR Affinity: On**).
+   - Add environment variable:
+     - `ConnectionStrings__ChatAppPostgres` = `Host=<server>.postgres.database.azure.com;Database=chatappdb;Username=<user>;Password=<password>;SSL Mode=Require;Trust Server Certificate=true`
+   - *(Optional, only if hosting React separately on Azure Static Web Apps):* set `Cors__AllowedOrigin` on the API and `VITE_API_URL` when building React.
+   - Uploaded avatars and ASP.NET Core cookie encryption keys are automatically persisted under `/home/data/chatapp/` on Azure App Service Linux.
+3. **If deploying code directly (without Docker):**
+   ```bash
+   # Build React into ASP.NET Core's wwwroot/
+   npm --prefix chatApp ci
+   npm --prefix chatApp run build
+   rm -rf chatAppApi/chatAppApi/wwwroot
+   cp -r chatApp/dist chatAppApi/chatAppApi/wwwroot
+
+   # Publish backend + bundled frontend
+   dotnet publish chatAppApi/chatAppApi -c Release -o ./publish
+   ```
+4. Verify deployment at `https://<your-app>.azurewebsites.net/health`.
