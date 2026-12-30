@@ -1,9 +1,12 @@
 # ChatApp
 
+**Live on Azure:** [https://przemyslaw.me](https://przemyslaw.me)
+
 Real-time chat app with cookie authentication, persisted direct messages, and chat rooms.
 
 - **Backend (`chatAppApi/`):** ASP.NET Core (.NET 10), SignalR, raw SQL with `Npgsql`, PostgreSQL
 - **Frontend (`chatApp/`):** React + Vite + `@microsoft/signalr`
+- **Cloud / Hosting:** Microsoft Azure — Azure Container Apps (Docker, single-origin), Azure Database for PostgreSQL Flexible Server, Azure Files persistent storage, Managed TLS, and GitHub Actions (`ghcr.io`)
 
 ---
 
@@ -136,24 +139,20 @@ CREATE INDEX IF NOT EXISTS idx_chat_reads_target
 
 ## Deploying to Azure
 
-The same codebase runs locally (`localhost`) and on Azure (single-origin ASP.NET Core serving both the API/SignalR and the built React frontend):
+Production instance: **[https://przemyslaw.me](https://przemyslaw.me)** (health check: `GET /health`).
 
-1. **Create an Azure Database for PostgreSQL Flexible Server** (tables & indexes are created automatically on startup by `DatabaseInitializer`).
-2. **Create an Azure App Service (Linux, .NET 10 or Docker container using `Dockerfile`):**
-   - Set **Configuration → General settings → WebSockets: On** (and **ARR Affinity: On**).
-   - Add environment variable:
+The same codebase runs locally (`localhost`) and on Azure as a single-origin Docker container (`Dockerfile`, port `8080`) where ASP.NET Core serves the API, SignalR hub, and built React SPA together:
+
+1. **Docker image CI/CD (`.github/workflows/publish-image.yml`):**
+   - On every push to `main`, GitHub Actions builds `Dockerfile` (React + .NET 10) for `linux/amd64` and pushes it to `ghcr.io/jimbobajden/chatapp:latest`.
+2. **Azure Database for PostgreSQL Flexible Server:**
+   - Create a `chatappdb` database and allow access from Azure services (tables & indexes are created automatically on startup by `DatabaseInitializer`).
+3. **Azure Container Apps (`WorkloadProfiles` environment with Consumption profile):**
+   - Deploy `ghcr.io/jimbobajden/chatapp:latest` with external ingress on target port `8080`.
+   - Mount an **Azure Files** share at `/mnt/chatapp` so uploaded avatars and ASP.NET Core cookie Data Protection keys persist across restarts and revisions.
+   - Set environment variables:
      - `ConnectionStrings__ChatAppPostgres` = `Host=<server>.postgres.database.azure.com;Database=chatappdb;Username=<user>;Password=<password>;SSL Mode=Require;Trust Server Certificate=true`
-   - *(Optional, only if hosting React separately on Azure Static Web Apps):* set `Cors__AllowedOrigin` on the API and `VITE_API_URL` when building React.
-   - Uploaded avatars and ASP.NET Core cookie encryption keys are automatically persisted under `/home/data/chatapp/` on Azure App Service Linux.
-3. **If deploying code directly (without Docker):**
-   ```bash
-   # Build React into ASP.NET Core's wwwroot/
-   npm --prefix chatApp ci
-   npm --prefix chatApp run build
-   rm -rf chatAppApi/chatAppApi/wwwroot
-   cp -r chatApp/dist chatAppApi/chatAppApi/wwwroot
-
-   # Publish backend + bundled frontend
-   dotnet publish chatAppApi/chatAppApi -c Release -o ./publish
-   ```
-4. Verify deployment at `https://<your-app>.azurewebsites.net/health`.
+     - `Storage__UploadsPath` = `/mnt/chatapp/uploads`
+     - `Storage__DataProtectionKeysPath` = `/mnt/chatapp/keys`
+   - Bind a custom domain (e.g., `przemyslaw.me`) with a free **Azure Managed TLS Certificate**.
+4. Verify deployment at `https://przemyslaw.me/health`.
