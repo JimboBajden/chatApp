@@ -56,6 +56,7 @@ public class ReadReceiptRepository(NpgsqlDataSource db)
             """
             SELECT cr.user_id, u.username, cr.last_delivered_message_id, cr.last_read_message_id
             FROM chat_reads cr
+            JOIN room_members rm ON rm.room_id = cr.target_id AND rm.user_id = cr.user_id
             JOIN users u ON u.id = cr.user_id
             WHERE cr.chat_type = 'room' AND cr.target_id = @roomId
             ORDER BY u.username

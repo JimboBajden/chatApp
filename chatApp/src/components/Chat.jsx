@@ -4,6 +4,7 @@ export default function Chat({
   currentUser,
   dmPeerStatus,
   roomReceipts,
+  roomMembers = [],
 }) {
   if (!activeChat) {
     return (
@@ -14,6 +15,7 @@ export default function Chat({
   }
 
   const label = activeChat.type === 'room' ? `# ${activeChat.room.name}` : activeChat.user.username
+  const memberIds = new Set(roomMembers.map((m) => m.id))
 
   // Find the newest message sent by the logged-in user (for DM status & group Sent/Delivered)
   let lastMyMessageId = null
@@ -29,6 +31,7 @@ export default function Chat({
   if (activeChat.type === 'room') {
     for (const receipt of roomReceipts) {
       if (receipt.userId === currentUser.id || receipt.lastReadMessageId <= 0) continue
+      if (!memberIds.has(receipt.userId)) continue
       for (let i = messages.length - 1; i >= 0; i--) {
         if (messages[i].id <= receipt.lastReadMessageId) {
           const msgId = messages[i].id
@@ -47,7 +50,7 @@ export default function Chat({
   }
 
   const getRoomDeliveryStatus = (msgId) => {
-    const others = roomReceipts.filter((r) => r.userId !== currentUser.id)
+    const others = roomReceipts.filter((r) => r.userId !== currentUser.id && memberIds.has(r.userId))
     if (others.some((r) => r.lastReadMessageId >= msgId)) return null // covered by "Read by ..."
     if (others.some((r) => r.lastDeliveredMessageId >= msgId)) return 'Delivered'
     return 'Sent'

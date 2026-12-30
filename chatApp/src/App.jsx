@@ -324,6 +324,7 @@ function App() {
             currentUser={currentUser}
             dmPeerStatus={dmPeerStatus}
             roomReceipts={roomReceipts}
+            roomMembers={roomMembers}
           />
           {activeChat?.type === 'room' && showMembers && (
             <aside className="members-panel">

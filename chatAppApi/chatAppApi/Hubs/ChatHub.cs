@@ -59,6 +59,7 @@ public class ChatHub(
     public async Task MarkDelivered(string chatType, int targetId, int messageId)
     {
         if ((chatType != "dm" && chatType != "room") || messageId <= 0) return;
+        if (chatType == "room" && !await rooms.IsMemberAsync(targetId, CurrentUserId)) return;
 
         var cursor = await receipts.UpsertCursorAsync(CurrentUserId, chatType, targetId, messageId, 0);
         await BroadcastStatusAsync(CreateStatus(chatType, targetId, cursor), includeSelf: false);
@@ -67,6 +68,7 @@ public class ChatHub(
     public async Task MarkRead(string chatType, int targetId, int messageId)
     {
         if ((chatType != "dm" && chatType != "room") || messageId <= 0) return;
+        if (chatType == "room" && !await rooms.IsMemberAsync(targetId, CurrentUserId)) return;
 
         var cursor = await receipts.UpsertCursorAsync(CurrentUserId, chatType, targetId, messageId, messageId);
         await BroadcastStatusAsync(CreateStatus(chatType, targetId, cursor), includeSelf: true);
